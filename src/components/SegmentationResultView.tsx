@@ -285,6 +285,7 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
   const seg = rawData.segmentation || {};
   const prediction = rawData.prediction || null;
   const llmGen = prediction?.llm_generate_response || null;
+  const llmInfographic = prediction?.llm_infographic_response || null;
   const project = rawData.project || null;
 
   // Extract adviceData from llm_advice_response (either direct advice object or parsed choices[0].message.content)
@@ -413,6 +414,10 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
   // 5. Generated predictive image URL (from prediction->llm_generate_response->generated_image_url)
   const generatedImageUrl = llmGen?.generated_image_url
     ? resolveMediaUrl(llmGen.generated_image_url)
+    : "";
+
+  const generatedInfographicUrl = llmInfographic?.infographic_url
+    ? resolveMediaUrl(llmInfographic.infographic_url)
     : "";
 
   // Requirement 4: Text for Urban Visual Index & Rekomendasi AI taken from prediction->llm_generate_response->suggestions[0]
@@ -734,7 +739,7 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
               )}
 
               {/* Original Media Preview (Video Asli / Foto Asli) */}
-              <div className="relative rounded-xl overflow-hidden bg-gray-900 border border-gray-100 shadow-inner max-h-80 flex items-center justify-center">
+              <div className="relative rounded-xl overflow-hidden bg-gray-900 border border-gray-100 shadow-inner flex items-center justify-center">
                 {isVideo ? (
                   resolvedOriginalVideo ? (
                     <video
@@ -1250,6 +1255,29 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
                     : null}
                 </div>
 
+                {/* Infografis */}
+                {generatedInfographicUrl && (
+                  <div className="space-y-3 min-w-0">
+                    <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                      Infografis
+                    </div>
+
+                    <div className="relative rounded-2xl overflow-hidden bg-gray-900 border border-gray-100 max-h-96 flex items-center justify-center">
+                      <Image
+                        src={generatedInfographicUrl}
+                        alt="Infografis"
+                        rootClassName="w-full h-full"
+                        className="w-full h-full object-cover"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* Disclaimer banner */}
                 <div className="bg-sky-50 border border-sky-100 rounded-xl p-3 text-xs text-sky-800 flex items-start gap-2 min-w-0">
                   <InfoCircleOutlined className="text-sky-500 shrink-0 mt-0.5" />
@@ -1397,6 +1425,29 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
               visualSuggestions.length > 0) && (
               <div className="h-px bg-gray-100 my-5" />
             )}
+
+          {/* Infografis */}
+          {generatedInfographicUrl && (
+            <div className="space-y-3 min-w-0 mb-8">
+              <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                Infografis
+              </div>
+
+              <div className="relative rounded-2xl overflow-hidden bg-gray-900 border border-gray-100 max-h-96 flex items-center justify-center">
+                <Image
+                  src={generatedInfographicUrl}
+                  alt="Infografis"
+                  rootClassName="w-full h-full"
+                  className="w-full h-full object-cover"
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {/* 1. Diagnosis Section */}
           {diagnosis && (
