@@ -17,6 +17,8 @@ import {
 } from "../api/segmentation-results.service";
 import { resolveMediaUrl } from "../components/SegmentationResultView";
 import { evaluateUviScore, getUviBadgeStyle } from "../utils/uvi";
+import { DownloadPhotoButton } from "../components/DownloadPhotoButton";
+import { buildPrefixedFilename } from "../utils/download";
 
 export default function AiRecommendationDetailPage() {
   const { photoId } = useParams<{ photoId: string }>();
@@ -220,17 +222,25 @@ export default function AiRecommendationDetailPage() {
             </div>
             <div className="relative rounded-2xl overflow-hidden bg-gray-900 border border-gray-100 shadow-inner h-64 sm:h-80 flex items-center justify-center">
               {rawImageUrl ? (
-                <Image
-                  src={rawImageUrl}
-                  alt="Foto Asli (Sebelum)"
-                  rootClassName="w-full h-full"
-                  className="w-full h-full object-cover"
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                  }}
-                />
+                <>
+                  <Image
+                    src={rawImageUrl}
+                    alt="Foto Asli (Sebelum)"
+                    rootClassName="w-full h-full"
+                    className="w-full h-full object-cover"
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                    }}
+                  />
+                  <DownloadPhotoButton
+                    variant="overlay"
+                    url={rawImageUrl}
+                    filename={fileName}
+                    label="Unduh Foto"
+                  />
+                </>
               ) : (
                 <div className="text-gray-400 text-xs">Foto asli tidak tersedia</div>
               )}
@@ -247,17 +257,25 @@ export default function AiRecommendationDetailPage() {
             </div>
             <div className="relative rounded-2xl overflow-hidden bg-gray-900 border border-gray-100 shadow-inner h-64 sm:h-80 flex items-center justify-center">
               {generatedImageUrl ? (
-                <Image
-                  src={generatedImageUrl}
-                  alt="Konsep Perbaikan AI (Sesudah)"
-                  rootClassName="w-full h-full"
-                  className="w-full h-full object-cover"
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                  }}
-                />
+                <>
+                  <Image
+                    src={generatedImageUrl}
+                    alt="Konsep Perbaikan AI (Sesudah)"
+                    rootClassName="w-full h-full"
+                    className="w-full h-full object-cover"
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                    }}
+                  />
+                  <DownloadPhotoButton
+                    variant="overlay"
+                    url={generatedImageUrl}
+                    filename={buildPrefixedFilename("konsep-ai", fileName)}
+                    label="Unduh Konsep AI"
+                  />
+                </>
               ) : (
                 <div className="text-gray-400 text-xs text-center px-4">
                   Visualisasi prediktif AI belum dievaluasi untuk foto ini.

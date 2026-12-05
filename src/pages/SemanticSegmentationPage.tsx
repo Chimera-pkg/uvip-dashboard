@@ -24,6 +24,8 @@ import {
   type SegmentationResult,
 } from "../api/segmentation-results.service";
 import { resolveMediaUrl } from "../components/SegmentationResultView";
+import { DownloadPhotoButton } from "../components/DownloadPhotoButton";
+import { buildPrefixedFilename } from "../utils/download";
 
 export default function SemanticSegmentationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -487,6 +489,14 @@ export default function SemanticSegmentationPage() {
                   <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-xs text-white text-xs px-2.5 py-1 rounded-md font-medium pointer-events-none">
                     Foto Asli
                   </div>
+                  {rawImageUrl && (
+                    <DownloadPhotoButton
+                      variant="overlay"
+                      url={rawImageUrl}
+                      filename={fileName}
+                      label="Unduh"
+                    />
+                  )}
                 </div>
               )}
 
@@ -513,6 +523,14 @@ export default function SemanticSegmentationPage() {
                     <div className="absolute top-3 left-3 bg-[#00bcd4]/80 backdrop-blur-xs text-white text-xs px-2.5 py-1 rounded-md font-medium pointer-events-none">
                       Segmentasi AI
                     </div>
+                    {overlayUrl && (
+                      <DownloadPhotoButton
+                        variant="overlay"
+                        url={overlayUrl}
+                        filename={buildPrefixedFilename("segmentasi", fileName)}
+                        label="Unduh"
+                      />
+                    )}
                   </div>
 
                   {/* Color Legend (Identical to SegmentationResultView) */}
@@ -565,6 +583,15 @@ export default function SemanticSegmentationPage() {
                       <div className="absolute top-2 left-2 bg-black/60 text-white text-[11px] px-2 py-0.5 rounded font-medium pointer-events-none">
                         Foto Asli
                       </div>
+                      {rawImageUrl && (
+                        <DownloadPhotoButton
+                          variant="overlay"
+                          url={rawImageUrl}
+                          filename={fileName}
+                          label="Unduh"
+                          className="bottom-2! right-2!"
+                        />
+                      )}
                     </div>
 
                     {/* Segmentasi AI */}
@@ -587,6 +614,18 @@ export default function SemanticSegmentationPage() {
                       <div className="absolute top-2 left-2 bg-[#00bcd4]/80 text-white text-[11px] px-2 py-0.5 rounded font-medium pointer-events-none">
                         Segmentasi AI
                       </div>
+                      {overlayUrl && (
+                        <DownloadPhotoButton
+                          variant="overlay"
+                          url={overlayUrl}
+                          filename={buildPrefixedFilename(
+                            "segmentasi",
+                            fileName,
+                          )}
+                          label="Unduh"
+                          className="bottom-2! right-2!"
+                        />
+                      )}
                     </div>
                   </div>
 

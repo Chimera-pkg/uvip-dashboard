@@ -1,6 +1,7 @@
 import React, { useRef, useState, useCallback } from "react";
 import { SwapOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { evaluateUviScore, hexToRgba } from "../utils/uvi";
+import { DownloadPhotoButton } from "./DownloadPhotoButton";
 
 export interface BeforeAfterSliderProps {
   beforeImage: string;
@@ -9,6 +10,8 @@ export interface BeforeAfterSliderProps {
   afterLabel?: string;
   beforeUvi?: number | string | null;
   afterUvi?: number | string | null;
+  beforeDownloadName?: string | null;
+  afterDownloadName?: string | null;
   metaText?: string | null;
 }
 
@@ -25,6 +28,8 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
   afterLabel = "Sesudah · Konsep AI",
   beforeUvi,
   afterUvi,
+  beforeDownloadName,
+  afterDownloadName,
   metaText,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -208,18 +213,27 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
       </div>
 
       {/* Bottom Quick-Action Bar */}
-      <div className="flex items-center justify-between text-xs px-0.5 pt-0.5">
-        <button
-          type="button"
-          onClick={() => setSliderPos(100)}
-          className={`cursor-pointer bg-transparent border-none p-0 font-medium transition-colors ${
-            sliderPos >= 98
-              ? "text-[#00bcd4] font-semibold"
-              : "text-gray-500 hover:text-gray-800"
-          }`}
-        >
-          Lihat foto asli
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-0.5 pt-0.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSliderPos(100)}
+            className={`cursor-pointer bg-transparent border-none p-0 font-medium transition-colors ${
+              sliderPos >= 98
+                ? "text-[#00bcd4] font-semibold"
+                : "text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            Lihat foto asli
+          </button>
+          <DownloadPhotoButton
+            variant="inline"
+            url={beforeImage}
+            filename={beforeDownloadName || "foto-asli"}
+            label="Unduh Asli"
+            className="text-[11px]! px-2! py-0.5!"
+          />
+        </div>
 
         <button
           type="button"
@@ -230,17 +244,26 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
           <SwapOutlined />
         </button>
 
-        <button
-          type="button"
-          onClick={() => setSliderPos(0)}
-          className={`cursor-pointer bg-transparent border-none p-0 font-medium transition-colors ${
-            sliderPos <= 2
-              ? "text-[#00bcd4] font-semibold"
-              : "text-gray-500 hover:text-gray-800"
-          }`}
-        >
-          Lihat konsep AI
-        </button>
+        <div className="flex items-center gap-2">
+          <DownloadPhotoButton
+            variant="inline"
+            url={afterImage}
+            filename={afterDownloadName || "konsep-ai"}
+            label="Unduh AI"
+            className="text-[11px]! px-2! py-0.5!"
+          />
+          <button
+            type="button"
+            onClick={() => setSliderPos(0)}
+            className={`cursor-pointer bg-transparent border-none p-0 font-medium transition-colors ${
+              sliderPos <= 2
+                ? "text-[#00bcd4] font-semibold"
+                : "text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            Lihat konsep AI
+          </button>
+        </div>
       </div>
     </div>
   );

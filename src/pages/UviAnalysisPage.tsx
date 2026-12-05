@@ -11,6 +11,8 @@ import {
   type SegmentationResult,
 } from "../api/segmentation-results.service";
 import { evaluateUviScore, getUviBadgeStyle } from "../utils/uvi";
+import { resolveMediaUrl } from "../components/SegmentationResultView";
+import { DownloadPhotoButton } from "../components/DownloadPhotoButton";
 
 export default function UviAnalysisPage() {
   const navigate = useNavigate();
@@ -186,15 +188,25 @@ export default function UviAnalysisPage() {
       title: "",
       key: "action",
       render: (_: any, record: StreetPhoto) => (
-        <button
-          type="button"
-          onClick={() => {
-            navigate(`/street-photos/segmentation-result/${record.id}`);
-          }}
-          className="text-blue-600 hover:text-blue-700 font-semibold text-xs cursor-pointer bg-transparent border-none p-0 transition-colors"
-        >
-          Lihat Hasil Analisis
-        </button>
+        <div className="flex items-center justify-end gap-3 whitespace-nowrap">
+          {record.file_path && (
+            <DownloadPhotoButton
+              variant="inline"
+              url={resolveMediaUrl(record.file_path)}
+              filename={record.original_filename}
+              label="Unduh"
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              navigate(`/street-photos/segmentation-result/${record.id}`);
+            }}
+            className="text-blue-600 hover:text-blue-700 font-semibold text-xs cursor-pointer bg-transparent border-none p-0 transition-colors"
+          >
+            Lihat Hasil Analisis
+          </button>
+        </div>
       ),
     },
   ];
@@ -368,11 +380,21 @@ export default function UviAnalysisPage() {
 
             {/* Photo filename & project label */}
             {currentPhoto && (
-              <div className="text-xs text-slate-500 font-medium pt-1">
-                {currentPhoto.original_filename} ·{" "}
-                {currentPhoto.project?.name ||
-                  currentPhoto.street_name ||
-                  "Lokasi"}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 font-medium pt-1">
+                <span>
+                  {currentPhoto.original_filename} ·{" "}
+                  {currentPhoto.project?.name ||
+                    currentPhoto.street_name ||
+                    "Lokasi"}
+                </span>
+                {currentPhoto.file_path && (
+                  <DownloadPhotoButton
+                    variant="inline"
+                    url={resolveMediaUrl(currentPhoto.file_path)}
+                    filename={currentPhoto.original_filename}
+                    label="Unduh Foto"
+                  />
+                )}
               </div>
             )}
 

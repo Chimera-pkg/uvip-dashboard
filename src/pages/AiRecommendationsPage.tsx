@@ -9,6 +9,7 @@ import {
 import { useProjects } from "../hooks/useProjects";
 import { useStreetPhotos } from "../hooks/useStreetPhotos";
 import { evaluateUviScore, getUviBadgeStyle } from "../utils/uvi";
+import { DownloadPhotoButton } from "../components/DownloadPhotoButton";
 
 export default function AiRecommendationsPage() {
   const navigate = useNavigate();
@@ -145,18 +146,27 @@ export default function AiRecommendationsPage() {
                   {/* Photo Thumbnail */}
                   <div className="relative h-48 bg-gray-900 overflow-hidden flex items-center justify-center">
                     {rawImageUrl ? (
-                      <Image
-                        src={rawImageUrl}
-                        alt={photo.original_filename}
-                        rootClassName="w-full h-full"
-                        className="w-full h-full object-cover"
-                        style={{
-                          width: "100%",
-                          height: "192px",
-                          objectFit: "cover",
-                        }}
-                        preview={false}
-                      />
+                      <>
+                        <Image
+                          src={rawImageUrl}
+                          alt={photo.original_filename}
+                          rootClassName="w-full h-full"
+                          className="w-full h-full object-cover"
+                          style={{
+                            width: "100%",
+                            height: "192px",
+                            objectFit: "cover",
+                          }}
+                          preview={false}
+                        />
+                        <DownloadPhotoButton
+                          variant="overlay"
+                          url={rawImageUrl}
+                          filename={photo.original_filename}
+                          label="Unduh"
+                          className="bottom-2.5! right-2.5!"
+                        />
+                      </>
                     ) : (
                       <div className="text-gray-400 text-xs">
                         Foto tidak tersedia

@@ -30,6 +30,8 @@ import { useVideoSegmentationResult } from "../hooks/useVideoSegmentationResult"
 import { streetVideosService } from "../api/street-videos.service";
 import { evaluateUviScore, getUviBadgeStyle, hexToRgba } from "../utils/uvi";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
+import { DownloadPhotoButton } from "./DownloadPhotoButton";
+import { buildPrefixedFilename } from "../utils/download";
 import type {
   LLMAdviceContent,
   LLMAdviceRecommendation,
@@ -777,6 +779,14 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
                 <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-xs text-white text-xs px-2.5 py-1 rounded-md font-medium pointer-events-none">
                   {isVideo ? "Video Asli" : "Foto Asli"}
                 </div>
+                {!isVideo && rawImageUrl && (
+                  <DownloadPhotoButton
+                    variant="overlay"
+                    url={rawImageUrl}
+                    filename={fileName}
+                    label="Unduh Foto"
+                  />
+                )}
                 {/* Top Right: Uvi Score */}
                 {displayUviNumber !== null && displayUviNumber !== undefined
                   ? (() => {
@@ -860,6 +870,14 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
                 <div className="absolute top-3 left-3 bg-[#00bcd4]/80 backdrop-blur-xs text-white text-xs px-2.5 py-1 rounded-md font-medium pointer-events-none">
                   Overlay Mask
                 </div>
+                {!isVideo && overlayUrl && (
+                  <DownloadPhotoButton
+                    variant="overlay"
+                    url={overlayUrl}
+                    filename={buildPrefixedFilename("segmentasi", fileName)}
+                    label="Unduh Segmentasi"
+                  />
+                )}
               </div>
 
               {/* Color Legend: Only render legend items with non-null values */}
@@ -1226,6 +1244,12 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
                   <div className="absolute top-3 left-3 bg-[#00bcd4]/90 backdrop-blur-xs text-white text-xs px-3 py-1 rounded-md font-semibold pointer-events-none">
                     ✨ AI Generated Redesign
                   </div>
+                  <DownloadPhotoButton
+                    variant="overlay"
+                    url={generatedImageUrl}
+                    filename={buildPrefixedFilename("konsep-ai", fileName)}
+                    label="Unduh Konsep AI"
+                  />
                   {/* Top Right: Uvi Score */}
                   {displayNewUviNumber !== null &&
                   displayNewUviNumber !== undefined
@@ -1273,6 +1297,12 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
                           height: "100%",
                           objectFit: "cover",
                         }}
+                      />
+                      <DownloadPhotoButton
+                        variant="overlay"
+                        url={generatedInfographicUrl}
+                        filename={buildPrefixedFilename("infografis", fileName)}
+                        label="Unduh Infografis"
                       />
                     </div>
                   </div>
@@ -1408,6 +1438,8 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
                 afterLabel="Sesudah · Konsep AI"
                 beforeUvi={uviScore}
                 afterUvi={newUviScore}
+                beforeDownloadName={fileName || "foto-asli"}
+                afterDownloadName={buildPrefixedFilename("konsep-ai", fileName)}
                 metaText={
                   [fileName, locationName || projectName]
                     .filter(Boolean)
