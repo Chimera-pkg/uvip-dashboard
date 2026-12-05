@@ -1,64 +1,46 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Avatar,
-  Badge,
   Button,
   Card,
   Form,
   Input,
   Modal,
   Popconfirm,
-  Progress,
   Select,
   Space,
+  Switch,
   Table,
-  Tabs,
   Tag,
   Tooltip,
-  Alert,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
-  CameraOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   DeleteOutlined,
-  EyeOutlined,
+  EditOutlined,
   FileOutlined,
-  FolderOpenOutlined,
+  KeyOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
-  StopOutlined,
-  TrophyOutlined,
   UserAddOutlined,
   UserOutlined,
-  VideoCameraOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useAuth } from "../context/AuthContext";
 import { useUsers } from "../hooks/useUsers";
 import {
-  useUserFileCounts,
-  type UserFileStats,
-  type UserMediaItem,
-} from "../hooks/useUserFileCounts";
-import {
   USER_ROLE_OPTIONS,
   type CreateUserRequest,
+  type UpdateProfileRequest,
   type User,
 } from "../api/users.service";
-import { formatFileSizeKb, resolveMediaUrl } from "../utils/media";
+import { resolveMediaUrl } from "../utils/media";
 
-interface UserWithStats extends User {
-  photoCount: number;
-  videoCount: number;
-  totalFiles: number;
-  totalSizeKb: number;
-  lastUploadAt: string | null;
-  files: UserMediaItem[];
-}
+const PAGE_SIZE = 10;
 
 const ROLE_TAG_COLORS: Record<string, string> = {
   admin: "blue",
@@ -67,38 +49,28 @@ const ROLE_TAG_COLORS: Record<string, string> = {
   officer: "orange",
 };
 
-const STATUS_TAG_COLORS: Record<string, string> = {
-  COMPLETED: "success",
-  PROCESSING: "processing",
-  PENDING: "warning",
-  FAILED: "error",
-};
+interface PasswordFormValues {
+  new_password: string;
+  confirm_password: string;
+}
 
 export default function UsersRolesPage() {
-  const navigate = useNavigate();
   const { user: authUser } = useAuth();
   const {
     users,
+    paginatedData,
     loading: loadingUsers,
     error: usersError,
-    fetchAllUsers,
+    fetchUsers,
     createUser,
-    activateUser,
-    deactivateUser,
+    updateUserByAdmin,
+    updateUserPasswordByAdmin,
     deleteUser,
   } = useUsers();
 
-  const {
-    statsByUser,
-    summary,
-    loading: loadingCounts,
-    progress,
-    error: countsError,
-    lastUpdated,
-    fetchCounts,
-  } = useUserFileCounts();
-
+  const [currentPage, setCurrentPage] = useState(1);
   const [searchText, setSearchText] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
@@ -106,79 +78,97 @@ export default function UsersRolesPage() {
   const [submittingCreate, setSubmittingCreate] = useState(false);
   const [createForm] = Form.useForm<CreateUserRequest>();
 
-  const [selectedUserDetail, setSelectedUserDetail] =
-    useState<UserWithStats | null>(null);
-  const [detailTab, setDetailTab] = useState<"all" | "photo" | "video">("all");
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [submittingEdit, setSubmittingEdit] = useState(false);
+  const [editForm] = Form.useForm<UpdateProfileRequest>();
+
+  const [passwordTargetUser, setPasswordTargetUser] = useState<User | null>(
+    null,
+  );
+  const [submittingPassword, setSubmittingPassword] = useState(false);
+  const [passwordForm] = Form.useForm<PasswordFormValues>();
+
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  const loadAll = () => {
-    fetchAllUsers();
-    fetchCounts();
-  };
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchText.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  const loadUsersPage = useCallback(
+    (page: number, search?: string) => {
+      fetchUsers(page, PAGE_SIZE, search || undefined);
+    },
+    [fetchUsers],
+  );
 
   useEffect(() => {
-    fetchAllUsers();
-    fetchCounts();
-  }, [fetchAllUsers, fetchCounts]);
-
-  const usersWithStats: UserWithStats[] = useMemo(() => {
-    return users.map((u) => {
-      const stats: UserFileStats | undefined = statsByUser[u.id];
-      return {
-        ...u,
-        photoCount: stats?.photoCount ?? 0,
-        videoCount: stats?.videoCount ?? 0,
-        totalFiles: stats?.totalFiles ?? 0,
-        totalSizeKb: stats?.totalSizeKb ?? 0,
-        lastUploadAt: stats?.lastUploadAt ?? null,
-        files: stats?.files ?? [],
-      };
-    });
-  }, [users, statsByUser]);
+    loadUsersPage(currentPage, debouncedSearch);
+  }, [currentPage, debouncedSearch, loadUsersPage]);
 
   const filteredUsers = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
-    return usersWithStats.filter((u) => {
-      const matchesSearch =
-        !query ||
-        u.name?.toLowerCase().includes(query) ||
-        u.email?.toLowerCase().includes(query);
+    return users.filter((u) => {
       const matchesRole = roleFilter === "all" || u.role === roleFilter;
       const matchesStatus =
         statusFilter === "all" ||
         (statusFilter === "active" ? u.is_active : !u.is_active);
-      return matchesSearch && matchesRole && matchesStatus;
+      return matchesRole && matchesStatus;
     });
-  }, [usersWithStats, searchText, roleFilter, statusFilter]);
+  }, [users, roleFilter, statusFilter]);
 
-  const activeUserCount = useMemo(
-    () => users.filter((u) => u.is_active).length,
-    [users],
-  );
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+    if (currentPage !== 1) {
+      setCurrentPage(1);
+    }
+  };
 
-  const topContributor = useMemo(() => {
-    if (usersWithStats.length === 0) return null;
-    return usersWithStats.reduce<UserWithStats | null>((best, curr) => {
-      if (!best || curr.totalFiles > best.totalFiles) return curr;
-      return best;
-    }, null);
-  }, [usersWithStats]);
+  const handleOpenEditModal = (record: User) => {
+    setEditingUser(record);
+    editForm.setFieldsValue({
+      name: record.name,
+      email: record.email,
+      role: record.role,
+      is_active: record.is_active,
+    });
+  };
 
-  const progressPercent =
-    progress.totalPages > 0
-      ? Math.round((progress.loadedPages / progress.totalPages) * 100)
-      : 0;
-
-  const handleToggleActive = async (record: UserWithStats) => {
-    setActionLoadingId(record.id);
+  const handleEditUser = async (values: UpdateProfileRequest) => {
+    if (!editingUser) return;
+    setSubmittingEdit(true);
     try {
-      if (record.is_active) {
-        await deactivateUser(record.id);
-      } else {
-        await activateUser(record.id);
-      }
+      await updateUserByAdmin(editingUser.id, {
+        name: values.name.trim(),
+        email: values.email.trim(),
+        role: values.role,
+        is_active: Boolean(values.is_active),
+      });
+      setEditingUser(null);
+      editForm.resetFields();
+      loadUsersPage(currentPage, debouncedSearch);
     } finally {
-      setActionLoadingId(null);
+      setSubmittingEdit(false);
+    }
+  };
+
+  const handleOpenPasswordModal = (record: User) => {
+    setPasswordTargetUser(record);
+    passwordForm.resetFields();
+  };
+
+  const handleUpdateUserPassword = async (values: PasswordFormValues) => {
+    if (!passwordTargetUser) return;
+    setSubmittingPassword(true);
+    try {
+      await updateUserPasswordByAdmin(passwordTargetUser.id, {
+        new_password: values.new_password,
+      });
+      setPasswordTargetUser(null);
+      passwordForm.resetFields();
+    } finally {
+      setSubmittingPassword(false);
     }
   };
 
@@ -186,6 +176,13 @@ export default function UsersRolesPage() {
     setActionLoadingId(id);
     try {
       await deleteUser(id);
+      const nextPage =
+        users.length === 1 && currentPage > 1 ? currentPage - 1 : currentPage;
+      if (nextPage !== currentPage) {
+        setCurrentPage(nextPage);
+      } else {
+        loadUsersPage(currentPage, debouncedSearch);
+      }
     } finally {
       setActionLoadingId(null);
     }
@@ -197,24 +194,24 @@ export default function UsersRolesPage() {
       await createUser(values);
       createForm.resetFields();
       setIsAddModalOpen(false);
-      fetchAllUsers();
+      if (currentPage !== 1) {
+        setCurrentPage(1);
+      } else {
+        loadUsersPage(1, debouncedSearch);
+      }
     } finally {
       setSubmittingCreate(false);
     }
   };
 
-  const detailFiles = useMemo(() => {
-    if (!selectedUserDetail) return [];
-    if (detailTab === "all") return selectedUserDetail.files;
-    return selectedUserDetail.files.filter((f) => f.mediaType === detailTab);
-  }, [selectedUserDetail, detailTab]);
+  const totalUsersCount = paginatedData?.total_data ?? users.length;
 
-  const columns: ColumnsType<UserWithStats> = [
+  const columns: ColumnsType<User> = [
     {
       title: "Pengguna",
       key: "user",
       fixed: "left",
-      width: 260,
+      width: 280,
       sorter: (a, b) => (a.name || "").localeCompare(b.name || ""),
       render: (_, record) => {
         const avatarUrl = record.profile_file_path
@@ -257,7 +254,7 @@ export default function UsersRolesPage() {
       title: "Role",
       dataIndex: "role",
       key: "role",
-      width: 120,
+      width: 130,
       sorter: (a, b) => (a.role || "").localeCompare(b.role || ""),
       render: (role: string) => (
         <Tag
@@ -294,63 +291,10 @@ export default function UsersRolesPage() {
         ),
     },
     {
-      title: (
-        <span className="inline-flex items-center gap-1">
-          <CameraOutlined className="text-blue-500" />
-          <span>Foto</span>
-        </span>
-      ),
-      dataIndex: "photoCount",
-      key: "photoCount",
-      width: 100,
-      align: "center",
-      sorter: (a, b) => a.photoCount - b.photoCount,
-      render: (count: number) => (
-        <span className="font-semibold text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full text-xs">
-          {count.toLocaleString("id-ID")}
-        </span>
-      ),
-    },
-    {
-      title: (
-        <span className="inline-flex items-center gap-1">
-          <VideoCameraOutlined className="text-purple-500" />
-          <span>Video</span>
-        </span>
-      ),
-      dataIndex: "videoCount",
-      key: "videoCount",
-      width: 100,
-      align: "center",
-      sorter: (a, b) => a.videoCount - b.videoCount,
-      render: (count: number) => (
-        <span className="font-semibold text-purple-600 bg-purple-50 px-2.5 py-0.5 rounded-full text-xs">
-          {count.toLocaleString("id-ID")}
-        </span>
-      ),
-    },
-    {
-      title: "Total File",
-      key: "totalFiles",
-      width: 145,
-      defaultSortOrder: "descend",
-      sorter: (a, b) => a.totalFiles - b.totalFiles,
-      render: (_, record) => (
-        <div>
-          <div className="font-bold text-slate-800 text-sm">
-            {record.totalFiles.toLocaleString("id-ID")} file
-          </div>
-          <div className="text-[11px] text-slate-400">
-            {formatFileSizeKb(record.totalSizeKb)}
-          </div>
-        </div>
-      ),
-    },
-    {
       title: "Login Terakhir",
       dataIndex: "last_login_at",
       key: "last_login_at",
-      width: 160,
+      width: 180,
       sorter: (a, b) =>
         (a.last_login_at || "").localeCompare(b.last_login_at || ""),
       render: (val: string | null | undefined) => (
@@ -362,66 +306,32 @@ export default function UsersRolesPage() {
     {
       title: "Aksi",
       key: "actions",
-      width: 150,
+      width: 140,
       render: (_, record) => {
         const isSelf = authUser?.id === record.id;
         const isRowLoading = actionLoadingId === record.id;
 
         return (
           <Space size="small">
-            <Tooltip title="Lihat Daftar File">
+            <Tooltip title="Edit Pengguna">
               <Button
                 type="text"
                 size="small"
-                icon={<FolderOpenOutlined />}
+                icon={<EditOutlined />}
                 className="text-blue-600 hover:bg-blue-50"
-                onClick={() => {
-                  setSelectedUserDetail(record);
-                  setDetailTab("all");
-                }}
+                onClick={() => handleOpenEditModal(record)}
               />
             </Tooltip>
 
-            <Popconfirm
-              title={
-                record.is_active
-                  ? "Non-aktifkan pengguna ini?"
-                  : "Aktifkan kembali pengguna ini?"
-              }
-              description={
-                record.is_active
-                  ? "Pengguna tidak akan bisa login sampai diaktifkan lagi."
-                  : "Pengguna akan dapat mengakses sistem kembali."
-              }
-              onConfirm={() => handleToggleActive(record)}
-              okText="Ya"
-              cancelText="Batal"
-              disabled={isSelf}
-            >
-              <Tooltip
-                title={
-                  isSelf
-                    ? "Tidak dapat mengubah status akun sendiri"
-                    : record.is_active
-                      ? "Non-aktifkan"
-                      : "Aktifkan"
-                }
-              >
-                <Button
-                  type="text"
-                  size="small"
-                  loading={isRowLoading}
-                  disabled={isSelf}
-                  icon={
-                    record.is_active ? (
-                      <StopOutlined className="text-amber-500" />
-                    ) : (
-                      <CheckCircleOutlined className="text-emerald-600" />
-                    )
-                  }
-                />
-              </Tooltip>
-            </Popconfirm>
+            <Tooltip title="Ubah Kata Sandi">
+              <Button
+                type="text"
+                size="small"
+                icon={<KeyOutlined />}
+                className="text-amber-600 hover:bg-amber-50"
+                onClick={() => handleOpenPasswordModal(record)}
+              />
+            </Tooltip>
 
             <Popconfirm
               title="Hapus pengguna ini?"
@@ -453,137 +363,24 @@ export default function UsersRolesPage() {
     },
   ];
 
-  const detailColumns: ColumnsType<UserMediaItem> = [
-    {
-      title: "Tipe",
-      dataIndex: "mediaType",
-      key: "mediaType",
-      width: 90,
-      render: (type: "photo" | "video") =>
-        type === "photo" ? (
-          <Tag color="blue" icon={<CameraOutlined />}>
-            Foto
-          </Tag>
-        ) : (
-          <Tag color="purple" icon={<VideoCameraOutlined />}>
-            Video
-          </Tag>
-        ),
-    },
-    {
-      title: "Nama File",
-      dataIndex: "originalFilename",
-      key: "originalFilename",
-      ellipsis: true,
-      render: (name: string) => (
-        <span className="font-medium text-slate-700 text-xs">{name}</span>
-      ),
-    },
-    {
-      title: "Project",
-      dataIndex: "projectName",
-      key: "projectName",
-      width: 150,
-      ellipsis: true,
-      render: (name: string | null) => (
-        <span className="text-xs text-slate-600">{name || "Unassigned"}</span>
-      ),
-    },
-    {
-      title: "Jalan / Lokasi",
-      dataIndex: "streetName",
-      key: "streetName",
-      width: 150,
-      ellipsis: true,
-      render: (street: string | null) => (
-        <span className="text-xs text-slate-500">{street || "-"}</span>
-      ),
-    },
-    {
-      title: "Ukuran",
-      dataIndex: "fileSizeKb",
-      key: "fileSizeKb",
-      width: 90,
-      render: (kb: number) => (
-        <span className="text-xs text-slate-500">{formatFileSizeKb(kb)}</span>
-      ),
-    },
-    {
-      title: "Status",
-      dataIndex: "processingStatus",
-      key: "processingStatus",
-      width: 110,
-      render: (status: string) => (
-        <Tag
-          color={STATUS_TAG_COLORS[status] || "default"}
-          className="text-[11px]"
-        >
-          {status}
-        </Tag>
-      ),
-    },
-    {
-      title: "Tanggal",
-      key: "date",
-      width: 135,
-      render: (_, item) => {
-        const dt = item.createdAt || item.capturedAt;
-        return (
-          <span className="text-xs text-slate-500">
-            {dt ? dayjs(dt).format("DD MMM YYYY, HH:mm") : "-"}
-          </span>
-        );
-      },
-    },
-    {
-      title: "Lihat",
-      key: "open",
-      width: 70,
-      align: "center",
-      render: (_, item) => (
-        <Tooltip title="Buka Hasil Segmentasi">
-          <Button
-            type="link"
-            size="small"
-            icon={<EyeOutlined />}
-            onClick={() => {
-              const basePath =
-                item.mediaType === "photo"
-                  ? `/street-photos/segmentation-result/${item.id}`
-                  : `/street-videos/segmentation-result/${item.id}`;
-              setSelectedUserDetail(null);
-              navigate(basePath, {
-                state: {
-                  originalFilename: item.originalFilename,
-                  projectId: item.projectId,
-                },
-              });
-            }}
-          />
-        </Tooltip>
-      ),
-    },
-  ];
-
   return (
     <div className="space-y-5 pb-10 font-sans">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight mb-1">
-            Pengguna & Statistik File
+            Pengguna & Role
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm m-0">
-            Daftar seluruh pengguna terdaftar beserta total file foto & video
-            yang telah diunggah.
+            Kelola daftar pengguna terdaftar, role akses, dan status akun.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            icon={<ReloadOutlined spin={loadingUsers || loadingCounts} />}
-            onClick={loadAll}
-            disabled={loadingUsers || loadingCounts}
+            icon={<ReloadOutlined spin={loadingUsers} />}
+            onClick={() => loadUsersPage(currentPage, debouncedSearch)}
+            disabled={loadingUsers}
             className="rounded-lg font-medium"
           >
             Refresh Data
@@ -603,120 +400,15 @@ export default function UsersRolesPage() {
         </div>
       </div>
 
-      {/* Counting Progress / Errors */}
-      {loadingCounts && (
-        <Card className="rounded-xl border border-blue-100 bg-blue-50/40 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-            <span className="text-xs sm:text-sm font-medium text-blue-700">
-              Menghitung file foto & video per pengguna... (halaman{" "}
-              {progress.loadedPages} dari {progress.totalPages})
-            </span>
-            <span className="text-xs font-semibold text-blue-600">
-              {progressPercent}%
-            </span>
-          </div>
-          <Progress
-            percent={progressPercent}
-            showInfo={false}
-            size="small"
-            strokeColor="#2563eb"
-          />
-        </Card>
-      )}
-
-      {(usersError || countsError) && (
+      {usersError && (
         <Alert
           type="error"
           showIcon
-          message="Sebagian data gagal dimuat"
-          description={usersError || countsError}
+          message="Data pengguna gagal dimuat"
+          description={usersError}
           className="rounded-xl"
         />
       )}
-
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="rounded-2xl border border-gray-100 shadow-xs">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Total Pengguna
-              </div>
-              <div className="text-2xl font-bold text-slate-800 mt-1">
-                {users.length.toLocaleString("id-ID")}
-              </div>
-              <div className="text-xs text-slate-500 mt-1">
-                {activeUserCount} aktif · {users.length - activeUserCount}{" "}
-                non-aktif
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
-              <UserOutlined />
-            </div>
-          </div>
-        </Card>
-
-        <Card className="rounded-2xl border border-gray-100 shadow-xs">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Total Foto
-              </div>
-              <div className="text-2xl font-bold text-slate-800 mt-1">
-                {summary.totalPhotos.toLocaleString("id-ID")}
-              </div>
-              <div className="text-xs text-slate-500 mt-1">
-                Ukuran: {formatFileSizeKb(summary.totalPhotoSizeKb)}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
-              <CameraOutlined />
-            </div>
-          </div>
-        </Card>
-
-        <Card className="rounded-2xl border border-gray-100 shadow-xs">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Total Video
-              </div>
-              <div className="text-2xl font-bold text-slate-800 mt-1">
-                {summary.totalVideos.toLocaleString("id-ID")}
-              </div>
-              <div className="text-xs text-slate-500 mt-1">
-                Ukuran: {formatFileSizeKb(summary.totalVideoSizeKb)}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg">
-              <VideoCameraOutlined />
-            </div>
-          </div>
-        </Card>
-
-        <Card className="rounded-2xl border border-gray-100 shadow-xs">
-          <div className="flex items-start justify-between">
-            <div className="min-w-0 pr-2">
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Kontributor Teraktif
-              </div>
-              <div className="text-base font-bold text-slate-800 mt-1.5 truncate capitalize">
-                {topContributor && topContributor.totalFiles > 0
-                  ? topContributor.name
-                  : "-"}
-              </div>
-              <div className="text-xs text-emerald-600 font-medium mt-1">
-                {topContributor && topContributor.totalFiles > 0
-                  ? `${topContributor.totalFiles.toLocaleString("id-ID")} file (${topContributor.photoCount} foto, ${topContributor.videoCount} video)`
-                  : "Belum ada unggahan"}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center text-lg shrink-0">
-              <TrophyOutlined />
-            </div>
-          </div>
-        </Card>
-      </div>
 
       {/* Filter & Table Card */}
       <Card
@@ -730,7 +422,7 @@ export default function UsersRolesPage() {
               prefix={<SearchOutlined className="text-slate-400" />}
               placeholder="Cari nama atau email pengguna..."
               value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="sm:max-w-xs rounded-lg"
             />
 
@@ -760,27 +452,25 @@ export default function UsersRolesPage() {
             <span className="inline-flex items-center gap-1">
               <FileOutlined />
               <span>
-                Menampilkan {filteredUsers.length} dari {users.length} pengguna
+                Menampilkan {filteredUsers.length} dari {totalUsersCount}{" "}
+                pengguna
               </span>
             </span>
-            {lastUpdated && (
-              <span className="hidden sm:inline">
-                · Diperbarui {dayjs(lastUpdated).format("HH:mm:ss")}
-              </span>
-            )}
           </div>
         </div>
 
-        <Table<UserWithStats>
+        <Table<User>
           columns={columns}
           dataSource={filteredUsers}
           rowKey="id"
           loading={loadingUsers}
-          scroll={{ x: 960 }}
+          scroll={{ x: 800 }}
           pagination={{
-            pageSize: 10,
-            showSizeChanger: true,
-            pageSizeOptions: ["10", "25", "50"],
+            current: currentPage,
+            pageSize: PAGE_SIZE,
+            total: totalUsersCount,
+            showSizeChanger: false,
+            onChange: (page) => setCurrentPage(page),
             showTotal: (total, range) =>
               `${range[0]}-${range[1]} dari ${total} pengguna`,
             className: "px-4 py-3",
@@ -854,116 +544,137 @@ export default function UsersRolesPage() {
         </Form>
       </Modal>
 
-      {/* Modal: Detail File Per User */}
+      {/* Modal: Edit Pengguna (PATCH /users/me?user_id=...) */}
       <Modal
         title={
-          selectedUserDetail ? (
-            <div className="flex items-center gap-3">
-              <Avatar
-                size={36}
-                src={
-                  selectedUserDetail.profile_file_path
-                    ? resolveMediaUrl(selectedUserDetail.profile_file_path)
-                    : undefined
-                }
-                icon={<UserOutlined />}
-                style={{
-                  background: "linear-gradient(135deg, #3b82f6, #6366f1)",
-                }}
-              >
-                {selectedUserDetail.name?.charAt(0)?.toUpperCase() || "U"}
-              </Avatar>
-              <div>
-                <div className="font-bold text-slate-800 capitalize leading-tight">
-                  File Unggahan: {selectedUserDetail.name}
-                </div>
-                <div className="text-xs text-slate-400 font-normal">
-                  {selectedUserDetail.email} ·{" "}
-                  {selectedUserDetail.totalFiles.toLocaleString("id-ID")} file (
-                  {formatFileSizeKb(selectedUserDetail.totalSizeKb)})
-                </div>
-              </div>
-            </div>
-          ) : (
-            "Detail File Pengguna"
-          )
+          <span className="flex items-center gap-2">
+            <EditOutlined className="text-blue-600" />
+            <span>Edit Pengguna</span>
+          </span>
         }
-        open={Boolean(selectedUserDetail)}
-        onCancel={() => setSelectedUserDetail(null)}
-        footer={[
-          <Button key="close" onClick={() => setSelectedUserDetail(null)}>
-            Tutup
-          </Button>,
-        ]}
-        width={920}
+        open={Boolean(editingUser)}
+        onCancel={() => {
+          setEditingUser(null);
+          editForm.resetFields();
+        }}
+        onOk={() => editForm.submit()}
+        confirmLoading={submittingEdit}
+        okText="Simpan Perubahan"
+        cancelText="Batal"
+        destroyOnHidden
       >
-        {selectedUserDetail && (
-          <div className="space-y-3">
-            <Tabs
-              activeKey={detailTab}
-              onChange={(key) => setDetailTab(key as "all" | "photo" | "video")}
-              items={[
-                {
-                  key: "all",
-                  label: (
-                    <span className="flex items-center gap-1.5">
-                      <span>Semua</span>
-                      <Badge
-                        count={selectedUserDetail.totalFiles}
-                        showZero
-                        color="#475569"
-                      />
-                    </span>
-                  ),
-                },
-                {
-                  key: "photo",
-                  label: (
-                    <span className="flex items-center gap-1.5">
-                      <CameraOutlined />
-                      <span>Foto</span>
-                      <Badge
-                        count={selectedUserDetail.photoCount}
-                        showZero
-                        color="#2563eb"
-                      />
-                    </span>
-                  ),
-                },
-                {
-                  key: "video",
-                  label: (
-                    <span className="flex items-center gap-1.5">
-                      <VideoCameraOutlined />
-                      <span>Video</span>
-                      <Badge
-                        count={selectedUserDetail.videoCount}
-                        showZero
-                        color="#9333ea"
-                      />
-                    </span>
-                  ),
-                },
-              ]}
-            />
+        <Form
+          form={editForm}
+          layout="vertical"
+          onFinish={handleEditUser}
+          className="mt-3"
+        >
+          <Form.Item
+            name="name"
+            label="Nama Lengkap"
+            rules={[{ required: true, message: "Nama lengkap wajib diisi" }]}
+          >
+            <Input placeholder="Nama lengkap" />
+          </Form.Item>
 
-            <Table<UserMediaItem>
-              columns={detailColumns}
-              dataSource={detailFiles}
-              rowKey={(item) => `${item.mediaType}-${item.id}`}
-              size="small"
-              scroll={{ x: 760 }}
-              pagination={{
-                pageSize: 8,
-                showSizeChanger: false,
-                showTotal: (total) => `Total ${total} file`,
-              }}
-              locale={{
-                emptyText: "Belum ada file yang diunggah oleh pengguna ini.",
-              }}
+          <Form.Item
+            name="email"
+            label="Alamat Email"
+            rules={[
+              { required: true, message: "Email wajib diisi" },
+              { type: "email", message: "Format email tidak valid" },
+            ]}
+          >
+            <Input placeholder="nama@domain.com" />
+          </Form.Item>
+
+          <Form.Item
+            name="role"
+            label="Role Pengguna"
+            rules={[{ required: true, message: "Pilih role pengguna" }]}
+          >
+            <Select options={USER_ROLE_OPTIONS} placeholder="Pilih role" />
+          </Form.Item>
+
+          <Form.Item
+            name="is_active"
+            label="Status Akun"
+            valuePropName="checked"
+          >
+            <Switch
+              checkedChildren="Aktif"
+              unCheckedChildren="Non-aktif"
+              disabled={authUser?.id === editingUser?.id}
             />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Modal: Ubah Kata Sandi Pengguna (PATCH /users/me/password?user_id=...) */}
+      <Modal
+        title={
+          <span className="flex items-center gap-2">
+            <KeyOutlined className="text-amber-600" />
+            <span>Ubah Kata Sandi Pengguna</span>
+          </span>
+        }
+        open={Boolean(passwordTargetUser)}
+        onCancel={() => {
+          setPasswordTargetUser(null);
+          passwordForm.resetFields();
+        }}
+        onOk={() => passwordForm.submit()}
+        confirmLoading={submittingPassword}
+        okText="Simpan Kata Sandi"
+        cancelText="Batal"
+        destroyOnHidden
+      >
+        {passwordTargetUser && (
+          <div className="mb-4 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+            Mengubah kata sandi untuk{" "}
+            <strong className="text-slate-800 capitalize">
+              {passwordTargetUser.name}
+            </strong>{" "}
+            (<span className="font-mono">{passwordTargetUser.email}</span>)
           </div>
         )}
+        <Form
+          form={passwordForm}
+          layout="vertical"
+          onFinish={handleUpdateUserPassword}
+        >
+          <Form.Item
+            name="new_password"
+            label="Kata Sandi Baru"
+            rules={[
+              { required: true, message: "Kata sandi baru wajib diisi" },
+              { min: 6, message: "Minimal 6 karakter" },
+            ]}
+          >
+            <Input.Password placeholder="Minimal 6 karakter" />
+          </Form.Item>
+
+          <Form.Item
+            name="confirm_password"
+            label="Konfirmasi Kata Sandi Baru"
+            dependencies={["new_password"]}
+            rules={[
+              { required: true, message: "Konfirmasi kata sandi wajib diisi" },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue("new_password") === value) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(
+                    new Error("Konfirmasi kata sandi tidak cocok"),
+                  );
+                },
+              }),
+            ]}
+          >
+            <Input.Password placeholder="Ulangi kata sandi baru" />
+          </Form.Item>
+        </Form>
       </Modal>
     </div>
   );

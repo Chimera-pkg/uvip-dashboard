@@ -5,6 +5,8 @@ import {
   type User,
   type PaginatedUsers,
   type CreateUserRequest,
+  type UpdateProfileRequest,
+  type AdminUpdatePasswordRequest,
 } from '../api/users.service';
 import { getApiErrorMessage } from '../utils/error';
 
@@ -118,6 +120,38 @@ export function useUsers() {
     }
   }, []);
 
+  const updateUserByAdmin = useCallback(
+    async (userId: string, data: UpdateProfileRequest) => {
+      try {
+        const updated = await usersService.updateUserByAdmin(userId, data);
+        setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
+        message.success('Data pengguna berhasil diperbarui');
+        return updated;
+      } catch (err: unknown) {
+        message.error(
+          getApiErrorMessage(err, 'Gagal memperbarui data pengguna'),
+        );
+        throw err;
+      }
+    },
+    [],
+  );
+
+  const updateUserPasswordByAdmin = useCallback(
+    async (userId: string, data: AdminUpdatePasswordRequest) => {
+      try {
+        await usersService.updateUserPasswordByAdmin(userId, data);
+        message.success('Kata sandi pengguna berhasil diperbarui');
+      } catch (err: unknown) {
+        message.error(
+          getApiErrorMessage(err, 'Gagal memperbarui kata sandi pengguna'),
+        );
+        throw err;
+      }
+    },
+    [],
+  );
+
   const deleteUser = useCallback(async (id: string) => {
     try {
       await usersService.deleteUser(id);
@@ -137,6 +171,8 @@ export function useUsers() {
     fetchUsers,
     fetchAllUsers,
     createUser,
+    updateUserByAdmin,
+    updateUserPasswordByAdmin,
     deactivateUser,
     activateUser,
     deleteUser,

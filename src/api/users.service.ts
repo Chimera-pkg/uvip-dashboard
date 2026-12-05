@@ -55,6 +55,10 @@ export interface UpdatePasswordRequest {
   new_password: string;
 }
 
+export interface AdminUpdatePasswordRequest {
+  new_password: string;
+}
+
 export const usersService = {
   async getUsers(params: GetUsersParams = {}): Promise<PaginatedUsers> {
     const queryParams: Record<string, string | number> = {
@@ -104,6 +108,26 @@ export const usersService = {
 
   async updatePassword(data: UpdatePasswordRequest): Promise<unknown> {
     const response = await apiClient.patch('/users/me/password', data);
+    return response.data;
+  },
+
+  async updateUserByAdmin(
+    userId: string,
+    data: UpdateProfileRequest,
+  ): Promise<User> {
+    const response = await apiClient.patch('/users/me', data, {
+      params: { user_id: userId },
+    });
+    return response.data;
+  },
+
+  async updateUserPasswordByAdmin(
+    userId: string,
+    data: AdminUpdatePasswordRequest,
+  ): Promise<unknown> {
+    const response = await apiClient.patch('/users/me/password', data, {
+      params: { user_id: userId },
+    });
     return response.data;
   },
 
