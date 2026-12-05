@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Card, Row, Col, Spin, Empty } from "antd";
+import { Card, Row, Col, Spin, Empty, Modal, Checkbox, Button } from "antd";
 import { EnvironmentOutlined, DashboardOutlined } from "@ant-design/icons";
 import KpiCard from "../components/charts/KpiCard";
 import MapView from "../components/charts/MapView";
@@ -10,6 +10,7 @@ import {
   type StreetPhotoLocation,
 } from "../api/street-photos.service";
 import { useProjects } from "../hooks/useProjects";
+import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { evaluateUviScore, getUviBadgeStyle } from "../utils/uvi";
 
@@ -119,6 +120,7 @@ function RecentProjectsCard() {
    Dashboard Page (Main Export)
    ============================================================ */
 export default function DashboardPage() {
+  const { user } = useAuth();
   const [kpis, setKpis] = useState<KpiItem[]>(initialKpiData);
   const [photoLocations, setPhotoLocations] = useState<StreetPhotoLocation[]>(
     [],
@@ -127,8 +129,26 @@ export default function DashboardPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     null,
   );
+  const [showTutorialModal, setShowTutorialModal] = useState<boolean>(() => {
+    return sessionStorage.getItem("show_login_tutorial") === "true";
+  });
+  const [dontShowAgain, setDontShowAgain] = useState<boolean>(false);
 
   const { projects, fetchProjects, loading: loadingProjects } = useProjects();
+
+  useEffect(() => {
+    if (sessionStorage.getItem("show_login_tutorial") === "true") {
+      sessionStorage.removeItem("show_login_tutorial");
+    }
+  }, []);
+
+  const handleCloseTutorial = () => {
+    if (dontShowAgain && user?.id) {
+      localStorage.setItem(`hide_tutorial_${user.id}`, "true");
+    }
+    sessionStorage.removeItem("show_login_tutorial");
+    setShowTutorialModal(false);
+  };
 
   useEffect(() => {
     fetchProjects(1, 100);
@@ -245,6 +265,40 @@ export default function DashboardPage() {
           <RecentProjectsCard />
         </Col>
       </Row>
+
+      {/* First-Login Tutorial Popup */}
+      <Modal
+        open={showTutorialModal}
+        onCancel={handleCloseTutorial}
+        footer={
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <Checkbox
+              checked={dontShowAgain}
+              onChange={(e) => setDontShowAgain(e.target.checked)}
+              className="text-xs sm:text-sm text-gray-500"
+            >
+              Jangan tampilkan lagi
+            </Checkbox>
+            <Button type="primary" onClick={handleCloseTutorial}>
+              Mengerti
+            </Button>
+          </div>
+        }
+        centered
+        width={520}
+        className="max-w-[calc(100vw-24px)]"
+        styles={{
+          body: { paddingTop: 24, paddingBottom: 8 },
+        }}
+      >
+        <div className="flex justify-center">
+          <img
+            src="/tutorial.jpg"
+            alt="Panduan Pengambilan Foto dan Video"
+            className="max-h-[75vh] w-auto max-w-full rounded-xl object-contain"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -52,6 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const user = await authService.getCurrentUser();
       localStorage.setItem("user", JSON.stringify(user));
 
+      const isTutorialHidden =
+        localStorage.getItem(`hide_tutorial_${user.id}`) === "true";
+      if (!isTutorialHidden) {
+        sessionStorage.setItem("show_login_tutorial", "true");
+      } else {
+        sessionStorage.removeItem("show_login_tutorial");
+      }
+
       setUser(user);
       setIsAuthenticated(true);
       message.success("Login berhasil! Selamat datang.");
@@ -68,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     try {
       await authService.logout();
+      sessionStorage.removeItem("show_login_tutorial");
       setIsAuthenticated(false);
       setUser(null);
       message.info("Anda telah logout.");
