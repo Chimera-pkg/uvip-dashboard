@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { Button, Skeleton, Result, Image, Progress, Drawer } from "antd";
+import {
+  Button,
+  Skeleton,
+  Result,
+  Image,
+  Progress,
+  Drawer,
+  message,
+} from "antd";
 import {
   LeftOutlined,
   ShareAltOutlined,
@@ -23,6 +31,10 @@ import {
   CarOutlined,
   InfoCircleOutlined,
   CloseOutlined,
+  LikeOutlined,
+  LikeFilled,
+  DislikeOutlined,
+  DislikeFilled,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useSegmentationResult } from "../hooks/useSegmentationResult";
@@ -32,9 +44,12 @@ import { evaluateUviScore, getUviBadgeStyle, hexToRgba } from "../utils/uvi";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
 import { DownloadPhotoButton } from "./DownloadPhotoButton";
 import { buildPrefixedFilename } from "../utils/download";
-import type {
-  LLMAdviceContent,
-  LLMAdviceRecommendation,
+import {
+  segmentationResultsService,
+  type FeedbackReaction,
+  type LLMGenerateFeedback,
+  type LLMAdviceContent,
+  type LLMAdviceRecommendation,
 } from "../api/segmentation-results.service";
 
 // const CLOUDFLARE_BASE =
@@ -105,6 +120,9 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
   } = useVideoSegmentationResult();
 
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
+  const [feedbackState, setFeedbackState] =
+    useState<LLMGenerateFeedback | null>(null);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
 
   // Original video state (from route navigation state or fetched via streetVideosService)
   const [originalVideoUrl, setOriginalVideoUrl] = useState<string | null>(
@@ -156,6 +174,10 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
   const loading = isVideo ? videoLoading : photoLoading;
   const error = isVideo ? videoError : photoError;
   const rawData: any = isVideo ? videoData : photoData;
+
+  useEffect(() => {
+    setFeedbackState(rawData?.prediction?.llm_generate_feedback ?? null);
+  }, [rawData]);
 
   useEffect(() => {
     const pid =
@@ -421,6 +443,37 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
   const generatedInfographicUrl = llmInfographic?.infographic_url
     ? resolveMediaUrl(llmInfographic.infographic_url)
     : "";
+
+  const currentFeedback: LLMGenerateFeedback | null =
+    feedbackState ?? prediction?.llm_generate_feedback ?? null;
+  const feedbackPredictionId: string | null =
+    currentFeedback?.prediction_id || prediction?.id || null;
+  const userReaction = currentFeedback?.user_reaction ?? null;
+  const likesCount = currentFeedback?.likes_count ?? 0;
+  const dislikesCount = currentFeedback?.dislikes_count ?? 0;
+
+  const handleFeedback = async (reaction: FeedbackReaction) => {
+    if (!feedbackPredictionId || feedbackLoading || userReaction === reaction) {
+      return;
+    }
+
+    try {
+      setFeedbackLoading(true);
+      const updatedFeedback =
+        await segmentationResultsService.submitGeneratedImageFeedback(
+          feedbackPredictionId,
+          reaction,
+        );
+      setFeedbackState(updatedFeedback);
+    } catch (err: any) {
+      console.error("Failed to submit generated image feedback:", err);
+      message.error(
+        err.response?.data?.detail || "Gagal mengirim penilaian gambar AI",
+      );
+    } finally {
+      setFeedbackLoading(false);
+    }
+  };
 
   // Requirement 4: Text for Urban Visual Index & Rekomendasi AI taken from prediction->llm_generate_response->suggestions[0]
   const aiSuggestionText: string | null = llmGen?.suggestions?.[0] || null;
@@ -1278,6 +1331,68 @@ export const SegmentationResultView: React.FC<SegmentationResultViewProps> = ({
                       })()
                     : null}
                 </div>
+
+                {/* Rating Like / Dislike untuk Visualisasi prediktif berbasis AI */}
+                {feedbackPredictionId && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-gray-50/80 border border-gray-100 rounded-xl px-3.5 py-2.5">
+                    <span className="text-xs font-medium text-gray-600">
+                      Beri penilaian visualisasi AI ini
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleFeedback("like")}
+                        disabled={feedbackLoading || userReaction === "like"}
+                        title={
+                          userReaction === "like"
+                            ? "Anda sudah menyukai visualisasi ini"
+                            : "Suka"
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                          userReaction === "like"
+                            ? "bg-emerald-50 text-emerald-600 border-emerald-200 cursor-default shadow-2xs"
+                            : "bg-white text-gray-600 border-gray-200 hover:text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50/50 cursor-pointer"
+                        } disabled:opacity-80`}
+                      >
+                        {userReaction === "like" ? (
+                          <LikeFilled className="text-sm text-emerald-600" />
+                        ) : (
+                          <LikeOutlined className="text-sm" />
+                        )}
+                        <span>Like</span>
+                        <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-black/5 text-[11px] font-bold leading-none">
+                          {likesCount}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleFeedback("dislike")}
+                        disabled={feedbackLoading || userReaction === "dislike"}
+                        title={
+                          userReaction === "dislike"
+                            ? "Anda sudah tidak menyukai visualisasi ini"
+                            : "Tidak suka"
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                          userReaction === "dislike"
+                            ? "bg-rose-50 text-rose-600 border-rose-200 cursor-default shadow-2xs"
+                            : "bg-white text-gray-600 border-gray-200 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50/50 cursor-pointer"
+                        } disabled:opacity-80`}
+                      >
+                        {userReaction === "dislike" ? (
+                          <DislikeFilled className="text-sm text-rose-600" />
+                        ) : (
+                          <DislikeOutlined className="text-sm" />
+                        )}
+                        <span>Dislike</span>
+                        <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-black/5 text-[11px] font-bold leading-none">
+                          {dislikesCount}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Infografis */}
                 {generatedInfographicUrl && (

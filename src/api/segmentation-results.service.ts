@@ -33,6 +33,15 @@ export interface LLMGenerateResponse {
   usage?: any;
 }
 
+export type FeedbackReaction = "like" | "dislike";
+
+export interface LLMGenerateFeedback {
+  prediction_id: string;
+  user_reaction: FeedbackReaction | null;
+  likes_count: number;
+  dislikes_count: number;
+}
+
 export interface Prediction {
   id: string;
   photo_id?: string;
@@ -48,6 +57,7 @@ export interface Prediction {
   r2_reference?: string | null;
   created_at?: string;
   llm_generate_response?: LLMGenerateResponse | null;
+  llm_generate_feedback?: LLMGenerateFeedback | null;
 }
 
 export interface ProjectInfo {
@@ -142,5 +152,16 @@ export const segmentationResultsService = {
   async getByPhotoId(photoId: string): Promise<SegmentationResult> {
     const response = await apiClient.get(`/segmentation-results/by-photo/${photoId}`);
     return response.data;
-  }
+  },
+
+  async submitGeneratedImageFeedback(
+    predictionId: string,
+    reaction: FeedbackReaction,
+  ): Promise<LLMGenerateFeedback> {
+    const response = await apiClient.post(
+      `/generated-image-feedbacks/${predictionId}`,
+      { reaction },
+    );
+    return response.data;
+  },
 };
